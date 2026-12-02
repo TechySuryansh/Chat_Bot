@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+.nexa
+.streamlit
+google_credentials.json
+venv
+chats.db*
+scratch
+__pycache__
+**/__pycache__
+.DS_Store

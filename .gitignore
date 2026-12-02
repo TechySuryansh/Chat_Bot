@@ -5,3 +5,6 @@ __pycache__/
 chats.db*
 scratch/
 google_credentials.json
+.nexa/
+.streamlit/secrets.toml
+temp_uploads/

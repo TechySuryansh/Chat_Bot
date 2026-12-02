@@ -1,52 +1,42 @@
+import logging
+
 import streamlit as st
-import os
-import sys
-import shutil
 
-# Ensure the root directory is in the Python path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
+from backend.rag_utils import clear_documents, ingest_document
+from backend.security import MAX_PERSONA, MAX_UPLOAD, WorkspaceError
 
-import backend.rag_utils as rag_utils
+logger = logging.getLogger(__name__)
+owner = st.session_state.owner
 
-st.title("⚙️ Data & Settings")
-
-st.header("Upload Documents for RAG")
-st.markdown("Upload a PDF to give Nexa AI context. The AI will use these documents to answer your questions and will cite the source file.")
-
-uploaded_file = st.file_uploader("Choose a PDF file", type=["pdf"])
-
-if uploaded_file is not None:
-    if st.button("Ingest Document"):
-        with st.spinner("Ingesting document..."):
-            temp_dir = "temp_uploads"
-            os.makedirs(temp_dir, exist_ok=True)
-            file_path = os.path.join(temp_dir, uploaded_file.name)
-            
-            with open(file_path, "wb") as f:
-                f.write(uploaded_file.getbuffer())
-            
-            try:
-                chunks = rag_utils.ingest_document(file_path)
-                if chunks > 0:
-                    st.success(f"Successfully ingested {uploaded_file.name} into {chunks} chunks!")
-                else:
-                    st.warning("Failed to ingest document or no text found.")
-            except Exception as e:
-                st.error(f"Error during ingestion: {e}")
-            finally:
-                if os.path.exists(file_path):
-                    os.remove(file_path)
+st.title("Preferences")
+st.subheader("Documents")
+st.caption("Upload an unencrypted PDF up to 8 MB. Indexed PDFs are available in this workspace until the app restarts.")
+pdf = st.file_uploader("Choose a PDF", type=["pdf"], max_upload_size=MAX_UPLOAD // (1024 * 1024))
+upload, clear = st.columns(2)
+if upload.button("Index PDF", type="primary", disabled=pdf is None):
+    with st.spinner("Indexing your PDF…"):
+        try:
+            ingest_document(owner, pdf.getvalue(), pdf.name)
+        except WorkspaceError as error:
+            st.error(str(error))
+        except Exception:
+            logger.exception("Document ingestion failed")
+            st.error("Could not index this PDF. Try again shortly.")
+        else:
+            st.success("Your PDF is ready to use in chat.")
+if clear.button("Clear indexed PDFs"):
+    clear_documents(owner)
+    st.success("Indexed PDFs cleared.")
 
 st.divider()
-
-st.header("AI Persona Settings")
-st.markdown("Customize how the AI talks to you.")
-
-if "persona" not in st.session_state:
-    st.session_state.persona = "You are a helpful AI assistant."
-
-new_persona = st.text_input("System Persona", value=st.session_state.persona)
-
-if st.button("Save Persona"):
-    st.session_state.persona = new_persona
-    st.success("Persona saved successfully! It will be used in your next chat message.")
+st.subheader("Response style")
+with st.form("response_style"):
+    persona = st.text_area(
+        "Describe how you want Nexa to respond",
+        value=st.session_state.get("persona", ""),
+        max_chars=MAX_PERSONA,
+        placeholder="For example, keep replies concise.",
+    )
+    if st.form_submit_button("Save preferences"):
+        st.session_state.persona = persona.strip()
+        st.success("Response style saved for this session.")

@@ -1,58 +1,69 @@
+from pathlib import Path
 import sys
-import os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import streamlit as st
 
-# pyrefly: ignore [missing-import]
-from streamlit_google_auth import Authenticate
-import dotenv
+from backend.security import WorkspaceError, principal
 
-dotenv.load_dotenv()
 
-st.set_page_config(
-    page_title="Nexa AI",
-    page_icon="🤖",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
+def run():
+    st.set_page_config(page_title="Nexa · Chat workspace", page_icon="✦", layout="wide")
+    st.html("""
+    <style>
+    [data-testid="stAppViewContainer"] {
+        background: radial-gradient(ellipse at 55% 35%, #1a172c 0, transparent 60%), #10111a;
+    }
+    [data-testid="stSidebar"] {border-right: 1px solid #2c2d41;}
+    .nexa-brand {font-weight: 750; letter-spacing: -.05em; font-size: 2rem; margin-bottom: .6rem;}
+    .nexa-brand span, .nexa-kicker {color: #b5a3ff;}
+    .nexa-kicker {font-size: .8rem; font-weight: 700; letter-spacing: .13em; margin: 0;}
+    .nexa-hero {padding: clamp(1.5rem, 7vh, 4rem) 0 1.4rem;}
+    .nexa-hero h1 {font-size: clamp(2.6rem, 6vw, 4.8rem); letter-spacing: -.07em;
+        line-height: 1.05; padding: .2rem 0 .6rem;}
+    .nexa-hero em {color: #b5a3ff; font-family: Georgia, serif; font-weight: 400;}
+    </style>
+    """)
 
-# Authenticator configuration
-authenticator = Authenticate(
-    secret_credentials_path='google_credentials.json',
-    cookie_name='nexa_ai_auth',
-    cookie_key='nexa_secret_cookie_key',
-    redirect_uri='http://localhost:8501',
-)
+    st.sidebar.html('<div class="nexa-brand"><span>✦</span> Nexa<span>.</span></div>')
+    if not st.user.get("is_logged_in", False):
+        st.html("""
+        <section class="nexa-hero">
+          <p class="nexa-kicker">NEXA WORKSPACE</p>
+          <h1>What are we<br>working on <em>today?</em></h1>
+          <p>Start with a question, explore an idea, or bring a PDF into the conversation.</p>
+        </section>
+        """)
+        if st.button("Continue with Google", type="primary"):
+            try:
+                st.login()
+            except Exception:
+                st.error("Google sign-in is unavailable. Check the workspace authentication settings.")
+        st.stop()
 
-# Check authentication
-authenticator.check_authentification()
+    try:
+        owner = principal(dict(st.user))
+    except WorkspaceError as error:
+        st.error(str(error))
+        if st.button("Sign out"):
+            st.logout()
+        st.stop()
 
-if not st.session_state.get('connected'):
-    st.markdown("<h1 style='text-align: center; margin-top: 50px;'>Welcome to Nexa AI</h1>", unsafe_allow_html=True)
-    st.markdown("<p style='text-align: center;'>Please sign in to access your secure chat workspace.</p>", unsafe_allow_html=True)
-    
-    col1, col2, col3 = st.columns([1, 1, 1])
-    with col2:
-        authorization_url = authenticator.get_authorization_url()
-        st.markdown(f'<a href="{authorization_url}" target="_self" style="display: block; text-align: center; background-color: #4285F4; color: white; padding: 10px; border-radius: 5px; text-decoration: none; font-weight: bold;">Sign in with Google</a>', unsafe_allow_html=True)
-    
-    st.stop()
+    if st.session_state.get("owner") != owner:
+        st.session_state.clear()
+    st.session_state.owner = owner
+    if st.sidebar.button("Sign out", width="stretch"):
+        st.session_state.clear()
+        st.logout()
+    st.sidebar.divider()
 
-# User is authenticated
-if st.sidebar.button("Logout"):
-    authenticator.logout()
-    st.rerun()
+    st.navigation([
+        st.Page("pages/chat.py", title="Chat", icon=":material/chat_bubble:", default=True),
+        st.Page("pages/profile.py", title="Account", icon=":material/person:"),
+        st.Page("pages/settings.py", title="Preferences", icon=":material/tune:"),
+    ]).run()
 
-st.sidebar.divider()
 
-pages = {
-    "Nexa AI - Chatbot": [
-        st.Page("pages/chat.py", title="Chat", icon="💬", default=True),
-        st.Page("pages/profile.py", title="Profile / Dashboard", icon="👤"),
-        st.Page("pages/settings.py", title="Data & Settings", icon="⚙️"),
-    ]
-}
-
-pg = st.navigation(pages)
-pg.run()
+if __name__ == "__main__":
+    run()

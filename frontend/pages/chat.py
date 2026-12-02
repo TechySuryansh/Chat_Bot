@@ -1,118 +1,72 @@
+import logging
+import re
+
 import streamlit as st
-import sqlite3
-import uuid
-import sys
-import os
-from langchain_core.messages import HumanMessage, AIMessage
 
-# Ensure the root directory is in the Python path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
+from backend.langgraph_backend import conversation, stream_chat
+from backend.security import MAX_MESSAGE, WorkspaceError, list_threads
 
-# Import backend logic
-from backend.langgraph_backend import workflow, checkpointer
+logger = logging.getLogger(__name__)
+owner = st.session_state.owner
+thread_id = st.session_state.get("thread_id")
 
-st.title("💬 Nexa AI Chat")
 
-# Get user info from auth state
-user_info = st.session_state.get('user_info', {})
-user_email = user_info.get('email', 'anonymous@example.com')
+def literal_label(text):
+    return re.sub(r"([\\`*_{}\[\]()#!|<>])", r"\\\1", text)
 
-# Initialize session state for thread_id, prefixed with email to isolate history
-if "thread_id" not in st.session_state:
-    st.session_state.thread_id = f"{user_email}:{uuid.uuid4()}"
 
-if "persona" not in st.session_state:
-    st.session_state.persona = "You are a helpful AI assistant."
-
-# --- Sidebar: History ---
-st.sidebar.header("Conversation History")
-
-# Fetch history from sqlite
-def get_history(email):
-    try:
-        conn = sqlite3.connect("chats.db")
-        cursor = conn.cursor()
-        cursor.execute("SELECT DISTINCT thread_id FROM checkpoints WHERE thread_id LIKE ? ORDER BY checkpoint_id DESC", (f"{email}:%",))
-        threads = [row[0] for row in cursor.fetchall()]
-        conn.close()
-        return threads
-    except Exception:
-        return []
-
-history = get_history(user_email)
-
-# New Chat Button
-if st.sidebar.button("➕ New Chat", use_container_width=True):
-    st.session_state.thread_id = f"{user_email}:{uuid.uuid4()}"
+st.sidebar.subheader("Conversations")
+if st.sidebar.button("＋ New chat", type="primary", width="stretch"):
+    st.session_state.pop("thread_id", None)
     st.rerun()
 
-st.sidebar.divider()
-
-# List past threads
-for thread in history:
-    # Remove the email prefix for clean display
-    display_name = thread.split(':')[1][:6] if ':' in thread else thread[:6]
-    if st.sidebar.button(f"Chat {display_name}", key=f"hist_{thread}", use_container_width=True):
-        st.session_state.thread_id = thread
+threads = list_threads(owner)
+if not threads:
+    st.sidebar.caption("Your chats will appear here.")
+for thread in threads:
+    if st.sidebar.button(literal_label(thread["title"]), key=thread["id"], width="stretch"):
+        st.session_state.thread_id = thread["id"]
         st.rerun()
 
-# --- Main Chat Area ---
-config = {"configurable": {"thread_id": st.session_state.thread_id, "persona": st.session_state.persona}}
+if thread_id:
+    selected = next((item for item in threads if item["id"] == thread_id), None)
+    st.title(literal_label(selected["title"]) if selected else "Conversation")
+    for message in conversation(owner, thread_id):
+        with st.chat_message(message["role"]):
+            st.text(message["text"])
+else:
+    st.html("""
+    <section class="nexa-hero">
+      <p class="nexa-kicker">NEXA WORKSPACE</p>
+      <h1>What are we<br>working on <em>today?</em></h1>
+      <p>Start with a question, explore an idea, or bring a PDF into the conversation.</p>
+    </section>
+    """)
+    st.caption("Upload a PDF from Preferences to ask questions about it.")
 
-# Load messages for the current thread
-tuple_data = checkpointer.get_tuple(config)
-messages = []
-if tuple_data and "channel_values" in tuple_data.checkpoint and "messages" in tuple_data.checkpoint["channel_values"]:
-    messages = tuple_data.checkpoint["channel_values"]["messages"]
-
-# Display messages
-for msg in messages:
-    if isinstance(msg, HumanMessage):
-        with st.chat_message("user", avatar="👤"):
-            st.markdown(msg.content)
-    elif isinstance(msg, AIMessage):
-        with st.chat_message("assistant", avatar="🤖"):
-            if isinstance(msg.content, list):
-                content_str = ""
-                for item in msg.content:
-                    if isinstance(item, dict) and "text" in item:
-                        content_str += item["text"]
-                    elif isinstance(item, str):
-                        content_str += item
-                st.markdown(content_str)
-            else:
-                st.markdown(str(msg.content))
-
-# --- Chat Input ---
-if prompt := st.chat_input("Ask anything..."):
-    # Immediately show the user's message
-    with st.chat_message("user", avatar="👤"):
-        st.markdown(prompt)
-    
-    # Generate and display the assistant's response
-    with st.chat_message("assistant", avatar="🤖"):
-        message_placeholder = st.empty()
-        full_response = ""
-        
+web = st.toggle("Web search", help="While enabled, each new message is sent to Bing for web search.")
+message = st.chat_input("Message Nexa…", max_chars=MAX_MESSAGE)
+if message and message.strip():
+    message = message.strip()
+    with st.chat_message("user"):
+        st.text(message)
+    with st.chat_message("assistant"):
+        placeholder = st.empty()
+        placeholder.text("Nexa is responding…")
+        answer = ""
         try:
-            # We iterate through the stream
-            for msg_chunk, metadata in workflow.stream(
-                {"messages": [HumanMessage(content=prompt)]},
-                config=config,
-                stream_mode="messages"
-            ):
-                if metadata.get("langgraph_node") == "agent":
-                    if isinstance(msg_chunk, AIMessage) and msg_chunk.content:
-                        if isinstance(msg_chunk.content, list):
-                            for item in msg_chunk.content:
-                                if isinstance(item, dict) and "text" in item:
-                                    full_response += item["text"]
-                                elif isinstance(item, str):
-                                    full_response += item
-                        else:
-                            full_response += str(msg_chunk.content)
-                        message_placeholder.markdown(full_response + "▌")
-                        
-            message_placeholder.markdown(full_response)
-        except Exception as e:
-            st.error(f"Error: {e}")
+            for event in stream_chat(owner, thread_id, message, st.session_state.get("persona", ""), web):
+                if "thread_id" in event:
+                    st.session_state.thread_id = event["thread_id"]
+                elif "notice" in event:
+                    st.caption(event["notice"])
+                elif "text" in event:
+                    answer += event["text"]
+                    placeholder.text(answer)
+            if not answer:
+                placeholder.info("Nexa returned an empty response. Try again.")
+        except WorkspaceError as error:
+            placeholder.error(str(error))
+        except Exception:
+            logger.exception("Chat generation failed")
+            placeholder.error("The assistant is unavailable. Try again shortly.")
