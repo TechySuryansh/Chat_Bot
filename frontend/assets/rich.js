@@ -92,9 +92,9 @@ export function extension(language) {
   return ({ javascript: "js", typescript: "ts", python: "py", markdown: "md", text: "txt" })[language] || language;
 }
 
-export function rich(target, text, actions) {
+export function rich(target, text, actions, { streaming = false } = {}) {
   if (!window.marked || !window.DOMPurify) {
-    target.textContent = text;
+    target.replaceChildren(node("div", text, "plain-reply"));
     return;
   }
   renderer ||= new window.marked.Marked({ gfm: true, breaks: false });
@@ -124,6 +124,7 @@ export function rich(target, text, actions) {
     }
   }
   target.replaceChildren(fragment);
+  if (streaming) return;
   window.renderMathInElement?.(target, {
     delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false },
       { left: "\\(", right: "\\)", display: false }, { left: "\\[", right: "\\]", display: true }],

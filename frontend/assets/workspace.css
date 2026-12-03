@@ -54,6 +54,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
+html, body { overflow: hidden; }
 body { margin: 0; color: var(--ink); background: var(--canvas); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button, a, select { -webkit-tap-highlight-color: transparent; }
@@ -66,6 +67,7 @@ a { color: var(--accent); }
 .shell {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
 }
@@ -160,7 +162,7 @@ a { color: var(--accent); }
 .navigation .new-chat:hover:enabled { background: var(--accent); color: var(--accent-ink); }
 .navigation .new-chat:hover:enabled span { color: inherit; }
 kbd { margin-left: auto; color: var(--muted); font-size: .73rem; background: var(--surface); padding: 2px 3px; border-radius: 4px; }
-.sidebar-scroller { overflow: auto; min-height: 0; }
+.sidebar-scroller { overflow: auto; min-height: 0; overscroll-behavior: contain; }
 .sidebar-heading { margin: 4px 7px; color: var(--muted); font-size: .79rem; font-weight: 650; }
 .history, .projects { display: grid; gap: 2px; }
 .history p, .projects p { margin: 13px 8px 5px; color: var(--muted); font-size: .76rem; }
@@ -180,7 +182,7 @@ kbd { margin-left: auto; color: var(--muted); font-size: .73rem; background: var
 .breadcrumb strong { color: var(--ink); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-weight: 650; }
 .open-sidebar { display: none; }
 .collapsed .open-sidebar { display: inline-grid; }
-.feed { overflow: auto; min-height: 0; outline-offset: -2px; }
+.feed { overflow: auto; min-height: 0; overscroll-behavior: contain; outline-offset: -2px; }
 .welcome {
   min-height: 100%;
   display: flex;
@@ -215,7 +217,15 @@ kbd { margin-left: auto; color: var(--muted); font-size: .73rem; background: var
 .message-label .mark { width: 25px; height: 25px; font-size: .95rem; margin: 0; border-radius: 7px; }
 .message.user .message-label { justify-content: flex-end; }
 .message-body { font-size: 1rem; line-height: 1.62; overflow-wrap: anywhere; }
-.message-body.streaming { white-space: pre-wrap; }
+.plain-reply { white-space: pre-wrap; }
+.message-body :is(h1, h2, h3, h4, h5, h6) { margin: 1.35em 0 .45em; line-height: 1.3; }
+.message-body h1 { font-size: 1.45em; }
+.message-body h2 { font-size: 1.25em; }
+.message-body :is(h3, h4, h5, h6) { font-size: 1.1em; }
+.message-body :is(p, ul, ol) { margin: .75em 0; }
+.message-body :is(ul, ol) { padding-inline-start: 1.5em; }
+.message-body li + li { margin-top: .25em; }
+.message-body pre { overflow: auto; }
 .message-body > :first-child { margin-top: 0; }
 .message-body > :last-child { margin-bottom: 0; }
 .message-body img { max-width: min(100%, 500px); border-radius: 12px; }

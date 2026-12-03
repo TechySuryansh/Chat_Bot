@@ -337,10 +337,11 @@ async function readEvents(response, onEvent) {
   }
 }
 
-function appendRow(row) {
+function appendRow(row, placeholder) {
   state.messages.push(row);
   const element = renderMessage(row, state.messages.length - 1);
-  $("messages").append(element);
+  if (placeholder) placeholder.replaceWith(element);
+  else $("messages").append(element);
   return element;
 }
 
@@ -365,7 +366,6 @@ async function send(event) {
   const reply = { role: "assistant", text: "", sources: [], model: "Nexa", status: "complete" };
   const pending = renderMessage(reply, state.messages.length);
   const body = pending.querySelector(".message-body");
-  body.classList.add("streaming");
   pending.querySelector(".message-actions")?.remove();
   const loading = node("div", null, "loading");
   loading.setAttribute("aria-label", "Waiting for a reply");
@@ -375,6 +375,7 @@ async function send(event) {
   state.follow = true;
   followLatest(true);
   let notice = "";
+  let replyFrame = null;
   try {
     if (selectedTool === "image") {
       const image = await data("/api/images/generate", {
@@ -393,7 +394,6 @@ async function send(event) {
           attachments: state.attachments.map(item => item.id), history: state.temporary ? prior : [],
         },
       });
-      const renderedText = document.createTextNode("");
       await readEvents(response, update => {
         if (update.type === "thread") {
           if (!state.thread) setTitle(text.replace(/\s+/g, " ").slice(0, 70));
@@ -412,10 +412,12 @@ async function send(event) {
           reply.sources = update.items;
           pending.append(sourcesList(update.items));
         } else if (update.type === "text") {
-          if (!reply.text) body.replaceChildren(renderedText);
           reply.text += update.text;
-          renderedText.appendData(update.text);
-          followLatest();
+          replyFrame ??= requestAnimationFrame(() => {
+            replyFrame = null;
+            rich(body, reply.text, actions, { streaming: true });
+            followLatest();
+          });
         } else if (update.type === "complete") {
           reply.id = update.id;
           reply.status = update.partial ? "interrupted" : "complete";
@@ -435,9 +437,12 @@ async function send(event) {
     $("prompt").value = reply.text ? "" : text;
     composerHeight();
   } finally {
-    pending.remove();
-    if (reply.text) appendRow(reply);
-    else if (reply.sources.length) $("messages").append(sourcesList(reply.sources));
+    if (replyFrame !== null) cancelAnimationFrame(replyFrame);
+    if (reply.text) appendRow(reply, pending);
+    else {
+      pending.remove();
+      if (reply.sources.length) $("messages").append(sourcesList(reply.sources));
+    }
     state.controller = null;
     state.readVoiceReply = false;
     state.busy = false;
@@ -445,7 +450,7 @@ async function send(event) {
     attachmentRender();
     followLatest();
     if (state.thread) refreshSidebar();
-    $("prompt").focus();
+    $("prompt").focus({ preventScroll: true });
   }
 }
 
