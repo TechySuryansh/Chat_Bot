@@ -37,12 +37,12 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.mount("/assets", StaticFiles(directory=FRONTEND / "assets"), name="assets")
 
 cookie_secret = os.getenv("NEXA_SESSION_SECRET", "")
-client_id = os.getenv("NEXA_GOOGLE_CLIENT_ID")
-client_secret = os.getenv("NEXA_GOOGLE_CLIENT_SECRET")
 public_url = os.getenv("NEXA_PUBLIC_URL", "").rstrip("/")
 public_origin = urlsplit(public_url)
 loopback_hosts = {"localhost", "127.0.0.1", "::1"}
 loopback = public_origin.hostname in loopback_hosts
+client_id = os.getenv("NEXA_GOOGLE_CLIENT_ID") if loopback else None
+client_secret = os.getenv("NEXA_GOOGLE_CLIENT_SECRET") if loopback else None
 valid_origin = (
     public_origin.netloc and not public_origin.username and not public_origin.password
     and not (public_origin.path or public_origin.query or public_origin.fragment)

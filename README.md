@@ -27,7 +27,7 @@ Nexa provides a server-side catalog for Gemini, OpenAI, Anthropic, DeepSeek, Mis
 
 ## Deployment
 
-1. Set an HTTPS `NEXA_PUBLIC_URL`, a fresh `NEXA_SESSION_SECRET`, and `NEXA_DB` on a private persistent volume. Configure Google with an exact `<origin>/auth/callback`, or set `NEXA_EMAIL_AUTH=1` to enable email sign-in. SMTP settings enable password reset. Use a TLS SMTP service supporting implicit SSL.
+1. Set an HTTPS `NEXA_PUBLIC_URL`, a fresh `NEXA_SESSION_SECRET`, and `NEXA_DB` on a private persistent volume. Set `NEXA_EMAIL_AUTH=1` to enable email sign-in. SMTP settings enable password reset. Use a TLS SMTP service supporting implicit SSL.
 2. Install dependencies and run `uvicorn backend.main:app --host 0.0.0.0 --port 8000 --no-access-log --limit-concurrency 60 --ws-max-size 16384`, or build the supplied Dockerfile. Run behind an HTTPS reverse proxy that limits body size, forwards SSE without buffering, and supports WebSocket upgrades. Configure trust for proxy forwarding only for known proxies.
 3. Start with a single worker. Configure shared rate limiting, shared document retrieval for the legacy app, and a database designed for multi-node writes before replicating. Snapshot the database regularly. Keep old Google and Gemini secrets out of Git and rotate any exposed signing key.
 4. Verify sign-in, configured provider availability, MIME and body limits, and streaming through the final HTTPS domain.

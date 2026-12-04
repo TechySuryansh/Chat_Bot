@@ -71,6 +71,26 @@ class PlatformTests(unittest.TestCase):
         self.assertFalse([event for event in events if event["type"] == "error"], events)
         return events
 
+    def test_hosted_sign_in_uses_email_even_with_google_credentials(self):
+        origin = "https://nexa.example"
+        with patch.dict(os.environ, {
+            "NEXA_PUBLIC_URL": origin,
+            "NEXA_GOOGLE_CLIENT_ID": "test-client",
+            "NEXA_GOOGLE_CLIENT_SECRET": "test-client-secret",
+        }):
+            hosted = TestClient(reload(self.main).app, base_url=origin)
+            response = hosted.get("/auth/session")
+            self.assertEqual(response.status_code, 401)
+            self.assertFalse(response.json()["google_login"])
+            self.assertTrue(response.json()["email_login"])
+            for path in ("/auth/login", "/auth/callback"):
+                self.assertEqual(hosted.get(path).status_code, 503)
+            registered = hosted.post("/auth/email/register", headers={"Origin": origin}, json={
+                "email": "hosted@example.com", "name": "Hosted user", "password": "test-only-password",
+            })
+            self.assertEqual(registered.status_code, 200)
+            self.assertEqual(hosted.get("/auth/session").json()["method"], "email")
+
     def test_project_conversation_sharing_and_branching(self):
         project = self.request("POST", "/api/projects", {"name": "Documentation", "instructions": "Use examples."})
         events = self.stream({"message": "Find my answer", "project": project["id"]})
